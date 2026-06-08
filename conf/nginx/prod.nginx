@@ -1,0 +1,66 @@
+events {
+    worker_connections 2048;
+}
+
+http {
+    include       /etc/nginx/mime.types;
+    default_type  application/octet-stream;
+
+    sendfile on;
+    keepalive_timeout 65;
+
+    # =============================
+    # DEFINE BACKEND UPSTREAM
+    # =============================
+    upstream backend_upstream {
+        server backend:8000;
+    }
+
+    server {
+        listen 80;
+        listen [::]:80;
+        server_name _;
+
+        client_max_body_size 20M;
+
+        # =============================
+        # API ROUTES
+        # =============================
+        location /api/ {
+
+            # Remove /api prefix before forwarding
+            rewrite ^/api(/.*)$ $1 break;
+
+            proxy_pass http://backend_upstream;
+
+            proxy_http_version 1.1;
+            proxy_set_header Connection "";
+
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+
+            # VERY IMPORTANT FOR LONG SCANS
+            proxy_connect_timeout 300s;
+            proxy_send_timeout 300s;
+            proxy_read_timeout 300s;
+        }
+
+        # =============================
+        # FRONTEND STATIC FILES
+        # =============================
+        location / {
+            root /usr/share/nginx/html;
+            try_files $uri $uri/ /index.html;
+        }
+
+        # =============================
+        # HEALTH CHECK
+        # =============================
+        location /health {
+            access_log off;
+            return 200 "healthy\n";
+        }
+    }
+}

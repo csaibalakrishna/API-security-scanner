@@ -1,0 +1,35 @@
+API Security Scanner - Run Steps
+
+Development run with Docker:
+
+1. Open the project root in a terminal.
+2. Check the root `.env` file and update values if needed.
+3. Start all services with:
+
+   docker compose -f dev.compose.yml up --build
+
+4. Wait for PostgreSQL, the backend, and the frontend to finish starting.
+5. Open the frontend in your browser:
+
+   http://localhost:5173
+
+6. Open the API docs:
+
+   http://localhost:8000/docs
+
+Optional production-style run:
+
+1. Start the stack with:
+
+   docker compose up -d
+
+2. Open the app at:
+
+   http://localhost
+
+Notes:
+
+- The dev stack uses `dev.compose.yml`.
+- The frontend dev server runs on port 5173.
+- The backend API runs on port 8000.
+- The repository already ignores `.env`, so keep secrets local.

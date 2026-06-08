@@ -1,0 +1,97 @@
+# Project Report: API Security Scanner
+
+## 1. Introduction
+In the modern digital landscape, Application Programming Interfaces (APIs) form the critical infrastructure of web, mobile, and cloud-based applications. While they facilitate essential data exchange, they also introduce significant attack surfaces that are actively exploited by malicious actors. The API Security Scanner is a robust, full-stack automated vulnerability scanning tool that specializes in detecting common misconfigurations and security flaws inherent in RESTful APIs, specifically targeting the OWASP API Security Top 10. By providing an intuitive React dashboard coupled with a rigorous Python-based testing engine, it makes API security testing accessible, efficient, and actionable for development teams.
+
+## 2. Problem Statement / Objective
+**Problem Statement:** Despite the existence of various security scanners, many are either general-purpose tools lacking deep API-specific context or highly complex enterprise solutions difficult to deploy in rapid development cycles. Furthermore, typical scanners output raw JSON or obscure error codes that require significant expertise to interpret, leaving developers struggling to proactively identify and remediate flaws before production.
+
+**Objective:** 
+- To architect and develop a full-stack vulnerability scanner explicitly targeting the OWASP API Security Top 10 categories.
+- To design a highly modular, extensible backend capable of supporting independent scanner plugins for varying vulnerability types (e.g., Auth, SQLi, Rate Limiting).
+- To create a user-friendly, interactive dashboard for configuring target endpoints, initiating scans, and visualizing security reports.
+- To translate raw vulnerability data into human-readable explanations and concrete remediation steps.
+
+## 3. Lab Environment Setup
+The lab environment consists of a testing server hosting target REST APIs and a client machine running the API Security Scanner.
+- **Target APIs:** Configured endpoints (e.g., local instances or test servers like `httpbin.org`) simulating real-world APIs with intentional misconfigurations and vulnerabilities.
+- **Scanner Setup:** The API Security Scanner backend is hosted locally, executing asynchronous HTTP requests against the target endpoints. The frontend dashboard is accessed via a web browser to monitor traffic, initiate scans, and retrieve results.
+- **Network Configuration:** Local network scanning using standard HTTP/HTTPS protocols, with capabilities to test Header manipulations (like `X-Forwarded-For`).
+
+## 4. Tools Used
+- **Backend Framework:** Python 3.11+, FastAPI (for high-performance API routing), `httpx` and `aiohttp` for asynchronous network requests.
+- **Frontend Framework:** Node.js, React 18+, TypeScript, Vite, TanStack Query, Zustand.
+- **Database Management:** PostgreSQL relational database, SQLAlchemy ORM, Alembic for schema migrations.
+- **Security & Cryptography Libraries:** `SlowAPI` (rate limiting), `python-jwt` (authentication tokens), `bcrypt` (password hashing).
+- **Architecture Diagram Rendering:** Mermaid.js
+
+## 5. Methodology
+
+The API Security Scanner operates on a decoupled architecture, orchestrating asynchronous security probes.
+
+```mermaid
+graph TD
+    A[React Client / Dashboard] -->|REST API Calls| B(FastAPI Backend)
+    B --> C{Scan Orchestrator}
+    C -->|Async Request| D[Rate Limit Scanner]
+    C -->|Async Request| E[Auth Scanner]
+    C -->|Async Request| F[SQLi Scanner]
+    C -->|Async Request| G[IDOR/BOLA Scanner]
+    D --> H[Target REST API]
+    E --> H
+    F --> H
+    G --> H
+    H -->|Response Data| C
+    C -->|Store Results| I[(PostgreSQL Database)]
+    I -->|Fetch History| B
+```
+
+**Testing Approach:**
+1. **Target Configuration:** The user inputs the target API endpoint and selects the vulnerability modules to execute via the frontend dashboard.
+2. **Asynchronous Probing:** The FastAPI backend dispatches independent, asynchronous workers for each selected scanner type (Passive header analysis and active payload injection).
+3. **Data Aggregation & Analysis:** Responses are collected and analyzed for security misconfigurations (e.g., missing security headers, reflected payloads, unauthorized access).
+4. **Intelligent Reporting:** Raw JSON outputs are processed into human-readable insights with tailored remediation instructions, which are then persisted in the PostgreSQL database and displayed on the client dashboard.
+
+## 6. Vulnerabilities Discovered
+The scanner is engineered to detect several key vulnerabilities corresponding to the OWASP API Top 10:
+- **Rate-Limiting Bypass (API4:2023 - Unrestricted Resource Consumption):** Missing rate-limit headers and successful bypasses using IP spoofing (e.g., via `X-Forwarded-For`).
+- **Broken Authentication (API2:2023):** Weak JWT signatures, poor session management, and improper password validation mechanisms.
+- **Injection Flaws (API8:2023 - Security Misconfiguration / Injection):** Standard SQL injection vulnerabilities across URL parameters and JSON payloads.
+- **Broken Object Level Authorization - BOLA/IDOR (API1:2023):** Unauthorized access or manipulation of resource IDs belonging to other users.
+- **General Misconfigurations:** Exposure of unsafe HTTP methods (PUT/DELETE on read-only endpoints), insecure CORS policies, and lack of essential security headers like HSTS and CSP.
+
+## 7. Exploitation Demonstration
+*(Note: In a practical demonstration, these steps would be performed live or with screenshots)*
+- **Rate Limiting:** The scanner initiates concurrent flood testing on a login endpoint. After hitting the threshold, it automatically alters the `X-Forwarded-For` header to simulate a new IP address, demonstrating how an attacker can bypass IP-based rate limiting to continue brute-forcing credentials.
+- **SQL Injection:** A targeted probe injects a standard `' OR 1=1 --` payload into a user search API endpoint. The scanner observes the response payload to determine if unauthorized records (like the entire user database) are dumped, confirming the exploit.
+- **BOLA/IDOR:** The scanner logs in with standard user credentials, extracts the authorization token, and sequentially increments the `user_id` parameter in API requests (e.g., `/api/v1/users/102`). A 200 OK response with another user's private data demonstrates successful exploitation.
+
+## 8. Risk Assessment
+- **Critical Risk:** Vulnerabilities like BOLA and Broken Authentication can lead to full account takeovers and massive data breaches, causing severe reputational and financial damage.
+- **High Risk:** SQL Injection allows attackers to manipulate or exfiltrate sensitive backend database information.
+- **Medium Risk:** Rate-Limiting bypasses can lead to Denial of Service (DoS) or enable successful credential stuffing and brute-force attacks over time.
+- **Low Risk:** Missing security headers generally provide reconnaissance information or facilitate client-side attacks (like XSS) if combined with other vulnerabilities.
+
+## 9. Mitigation & Recommendations
+Based on the intelligent reporting module of the scanner, standard remediation steps include:
+- **Rate Limiting:** Implement robust rate limiting at the API gateway level, utilizing a combination of IP tracking, API keys, and device fingerprinting to prevent simple header spoofing.
+- **Authentication:** Enforce strong JWT signing algorithms (e.g., RS256), implement strict token expiration, and utilize secure, HttpOnly cookies for session storage.
+- **Injection Defense:** Use Object-Relational Mapping (ORM) frameworks or parameterized queries to strictly separate SQL commands from user input data.
+- **BOLA/IDOR Prevention:** Implement authorization checks at the object level. Ensure that the currently authenticated user explicitly holds the required permissions to access the requested resource ID.
+- **Security Headers:** Enforce secure CORS configurations by whitelisting specific origins rather than using wildcards (`*`). Implement HSTS, CSP, and X-Content-Type-Options headers globally.
+
+## 10. Novelty (if any)
+Unlike traditional scanners that output dense, difficult-to-parse JSON telemetry, this project integrates an **intelligent text generation reporting pipeline**. It translates complex raw data (like HTTP header absences or anomalous data reflections) into accessible, human-readable explanations. Furthermore, it automatically appends context-aware "Solution / How to Fix" sections, drastically reducing the cognitive load on developers and accelerating the patching process without requiring a dedicated security analyst to interpret the results.
+
+## 11. Future Enhancement
+- **CI/CD Integration:** Implementing automated hooks (such as GitHub Actions or GitLab CI) to trigger API security scans automatically during pull requests, blocking deployments if critical vulnerabilities are detected.
+- **Expanded Vulnerability Coverage:** Broadening the scanner modules to detect complex vulnerabilities like Mass Assignment, Server-Side Request Forgery (SSRF), and advanced business-logic flaws.
+- **Machine Learning Integration:** Incorporating ML models to analyze API traffic patterns and detect anomalous behavior that static scanning might miss.
+- **Dynamic Remediation:** Exploring the integration of localized Large Language Models (LLMs) to dynamically generate specific, context-aware remediation code snippets based on the user's backend framework.
+
+## 12. References
+1. OWASP API Security Project: https://owasp.org/API-Security/
+2. FastAPI Documentation: https://fastapi.tiangolo.com/
+3. React Documentation: https://react.dev/
+4. SQLAlchemy Documentation: https://www.sqlalchemy.org/
+5. OWASP Top 10 API Security Risks (2023): https://owasp.org/www-project-api-security/

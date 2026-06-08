@@ -1,0 +1,53 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: apisec_db_dev
+    environment:
+      POSTGRES_USER: apiuser
+      POSTGRES_PASSWORD: apipass
+      POSTGRES_DB: apisecurity
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data_dev:/var/lib/postgresql/data
+    networks:
+      - apisec_network
+
+  backend:
+    build:
+      context: .
+      dockerfile: conf/docker/dev/fastapi.docker
+    container_name: apisec_backend_dev
+    environment:
+      DATABASE_URL: postgresql://apiuser:apipass@db:5432/apisecurity
+      SECRET_KEY: dev-secret-key
+      DEBUG: "true"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    depends_on:
+      - db
+    networks:
+      - apisec_network
+
+  frontend:
+    image: node:20-alpine
+    container_name: apisec_frontend_dev
+    working_dir: /app
+    command: sh -c "npm install && npm run dev -- --host"
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+    environment:
+      VITE_API_URL: http://localhost:8000
+    networks:
+      - apisec_network
+
+volumes:
+  postgres_data_dev:
+
+networks:
+  apisec_network:
+    driver: bridge

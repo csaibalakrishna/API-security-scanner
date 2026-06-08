@@ -1,0 +1,27 @@
+# ---------- Builder ----------
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+
+RUN npm install -g pnpm
+
+COPY frontend/package.json ./
+COPY frontend/pnpm-lock.yaml ./
+
+RUN pnpm install
+
+COPY frontend/ .
+
+RUN pnpm build
+
+
+# ---------- Nginx ----------
+FROM nginx:alpine
+
+COPY --from=builder /app/dist /usr/share/nginx/html
+COPY conf/nginx/prod.nginx /etc/nginx/nginx.conf
+COPY conf/nginx/http.conf /etc/nginx/http.conf
+
+EXPOSE 80
+
+CMD ["nginx", "-g", "daemon off;"]

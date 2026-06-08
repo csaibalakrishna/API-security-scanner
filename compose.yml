@@ -1,0 +1,82 @@
+# ⒸAngelaMos | 2026
+
+services:
+  # -----------------------
+  # PostgreSQL Database
+  # -----------------------
+  db:
+    image: postgres:16-alpine
+    container_name: apisec_db_prod
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-apiuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-apipass}
+      POSTGRES_DB: ${POSTGRES_DB:-apisecurity}
+    volumes:
+      - postgres_data_prod:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-apiuser} -d ${POSTGRES_DB:-apisecurity}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - apisec_network
+    restart: always
+
+  # -----------------------
+  # FastAPI Backend
+  # -----------------------
+  backend:
+    build:
+      context: .
+      dockerfile: conf/docker/prod/fastapi.docker
+    container_name: apisec_backend_prod
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-apiuser}:${POSTGRES_PASSWORD:-apipass}@db:5432/${POSTGRES_DB:-apisecurity}
+      SECRET_KEY: ${SECRET_KEY:-super-secret-key}
+      DEBUG: "false"
+    expose:
+      - "8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - apisec_network
+    restart: always
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000').read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # -----------------------
+  # Nginx (Frontend + Proxy)
+  # -----------------------
+  frontend:
+    build:
+      context: .
+      dockerfile: conf/docker/prod/vite.docker
+    container_name: apisec_frontend_prod
+    ports:
+      - "80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - apisec_network
+    restart: always
+
+# -----------------------
+# Volumes
+# -----------------------
+volumes:
+  postgres_data_prod:
+    name: apisec_postgres_data_prod
+
+# -----------------------
+# Network
+# -----------------------
+networks:
+  apisec_network:
+    name: apisec_network_prod
+    driver: bridge
